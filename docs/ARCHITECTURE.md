@@ -45,7 +45,7 @@ export interface Problem {
   id: string; title: string; url?: string; platform: Platform; topic: string;
   difficulty: Difficulty; notes?: string; sheetSlug?: string; sheetItemKey?: string;
   solvedOn: string; reps: number; intervalDays: number; ease: number;
-  dueOn: string; lastRating?: Rating;
+  dueOn: string; lastRating?: Rating; initialConfidence?: Confidence;
 }
 
 export interface Repository {
@@ -60,10 +60,15 @@ export interface Repository {
   deleteProblem(id: string): Promise<void>;
   reviewProblem(id: string, rating: Rating): Promise<Problem>;
   listReviews(sinceIso: string): Promise<ReviewLog[]>;
+  listProblemReviews(problemId: string): Promise<ReviewLog[]>;
+  editReview(problemId: string, reviewId: string, rating: Rating, confidence?: Confidence): Promise<Problem>;
+  deleteReview(problemId: string, reviewId: string, confidence?: Confidence): Promise<Problem>;
 }
 ```
 
 The mock repository must behave like the real one (same scheduling, same validation) so UI work is trustworthy.
+
+Editing or deleting a review replays the reviews that are left from the first solve (`replayReviews` in `scheduler.ts`). Supabase saves the result in one transaction with `save_review_history`.
 
 ## Auth and security
 - Supabase Auth, email and password.

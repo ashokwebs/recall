@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router'
 import { PageHeader } from '../components/layout/PageHeader'
 import { filterProblems, NO_FILTERS, type DueFilter, type Filters } from '../components/problems/filterProblems'
 import { ProblemDialog } from '../components/problems/ProblemDialog'
+import { ReviewHistoryDialog } from '../components/problems/ReviewHistoryDialog'
 import { Badge, Button, Card, Dialog, DifficultyBadge, EmptyState, FilterPopover, Input, Menu, PlatformBadge, SkeletonBlock } from '../components/ui'
 import { DIFFICULTIES, PLATFORM_LABELS, PLATFORMS, type Difficulty, type Problem } from '../data'
 import { useAnnouncer } from '../hooks/useAnnouncer'
@@ -107,13 +108,14 @@ function SortHeader({
 
 export default function Problems() {
   const { mode } = useAuth()
-  const { problems, loadError, reload, add, update, remove } = useProblems()
+  const { problems, loadError, reload, add, update, remove, editReview, deleteReview } = useProblems()
   const [searchParams, setSearchParams] = useSearchParams()
   const initialTopic = searchParams.get('topic') ?? 'all'
   const [filters, setFilters] = useState<Filters>(() => ({ ...NO_FILTERS, topic: initialTopic }))
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: 'dueOn', dir: 'asc' })
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<Problem | null>(null)
+  const [historyId, setHistoryId] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<Problem | null>(null)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const [deletePending, setDeletePending] = useState(false)
@@ -122,6 +124,9 @@ export default function Problems() {
   const focusHeading = useRef(false)
   const desktop = useMediaQuery('(min-width: 1024px)')
   const today = useToday()
+
+  // Looked up by id, so the dialog sees the new schedule after a change.
+  const historyOf = problems?.find((p) => p.id === historyId)
 
   const topics = useMemo(() => [...new Set((problems ?? []).map((p) => p.topic))].sort(), [problems])
   const topicValues = filters.topic !== 'all' && !topics.includes(filters.topic) ? [...topics, filters.topic] : topics
@@ -176,11 +181,18 @@ export default function Problems() {
     }
   }
 
+  const reportHistoryChange = (what: string, updated: Problem) => {
+    const message = `${what} Next review ${formatDue(updated.dueOn, today).toLowerCase()}.`
+    announce(message)
+    showToast(message)
+  }
+
   const menuFor = (problem: Problem) => (
     <Menu
       label={`Actions for ${problem.title}`}
       items={[
         { label: 'Edit', onSelect: () => setEditing(problem) },
+        { label: 'Review history', onSelect: () => setHistoryId(problem.id) },
         {
           label: 'Delete',
           onSelect: () => {
@@ -365,6 +377,15 @@ export default function Problems() {
             announce(msg)
             showToast(msg)
           }}
+        />
+      )}
+      {historyOf && (
+        <ReviewHistoryDialog
+          key={historyOf.id}
+          problem={historyOf}
+          onClose={() => setHistoryId(null)}
+          onEdit={async (reviewId, rating, confidence) => reportHistoryChange('Rating changed.', await editReview(historyOf.id, reviewId, rating, confidence))}
+          onDelete={async (reviewId, confidence) => reportHistoryChange('Review deleted.', await deleteReview(historyOf.id, reviewId, confidence))}
         />
       )}
       <Dialog

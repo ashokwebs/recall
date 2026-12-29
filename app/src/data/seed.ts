@@ -524,6 +524,7 @@ export function createSeed(today: IsoDate, now: Date): { problems: Problem[]; re
         notes: spec.notes,
         solvedOn,
         ...schedule,
+        initialConfidence: spec.confidence,
       })
       return
     }
@@ -584,6 +585,7 @@ export function createSeed(today: IsoDate, now: Date): { problems: Problem[]; re
       notes: spec.notes,
       solvedOn,
       ...state,
+      initialConfidence: spec.confidence,
       lastRating: spec.ratings[spec.ratings.length - 1],
     })
   })

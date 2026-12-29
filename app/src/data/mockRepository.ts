@@ -17,7 +17,8 @@ import {
   type ReviewLog,
   type Session,
 } from './repository'
-import { validateCredentials, validateNewProblem, validateRating } from './validation'
+import { planHistoryChange } from './reviewHistory'
+import { validateConfidence, validateCredentials, validateNewProblem, validateRating } from './validation'
 import { createSeed } from './seed'
 
 export interface MockRepositoryOptions {
@@ -137,9 +138,7 @@ export class MockRepository implements Repository {
 
   async addProblem(input: NewProblem, confidence: Confidence): Promise<Problem> {
     const ownerId = this.requireSession()
-    if (confidence !== 'struggled' && confidence !== 'okay' && confidence !== 'smooth') {
-      throw new RepositoryError('validation', 'Choose how the solve felt: struggled, okay or smooth.')
-    }
+    validateConfidence(confidence)
     const clean = validateNewProblem(input)
     this.assertUniqueUrl(ownerId, clean.url)
     const solvedOn = clean.solvedOn ?? this.today()
@@ -155,6 +154,7 @@ export class MockRepository implements Repository {
       sheetItemKey: clean.sheetItemKey,
       solvedOn,
       ...initialSchedule(confidence, solvedOn),
+      initialConfidence: confidence,
     }
     this.problems.set(problem.id, { ownerId, problem })
     return copy(problem)
@@ -216,6 +216,42 @@ export class MockRepository implements Repository {
       .filter((review) => Date.parse(review.reviewedAt) >= since)
       .sort((a, b) => a.reviewedAt.localeCompare(b.reviewedAt))
       .map(copy)
+  }
+
+  async listProblemReviews(problemId: string): Promise<ReviewLog[]> {
+    const ownerId = this.requireSession()
+    this.getOrThrow(ownerId, problemId)
+    return this.historyOf(problemId).map(copy)
+  }
+
+  async editReview(problemId: string, reviewId: string, rating: Rating, confidence?: Confidence): Promise<Problem> {
+    validateRating(rating)
+    return this.changeHistory(problemId, reviewId, rating, confidence)
+  }
+
+  async deleteReview(problemId: string, reviewId: string, confidence?: Confidence): Promise<Problem> {
+    return this.changeHistory(problemId, reviewId, null, confidence)
+  }
+
+  private changeHistory(problemId: string, reviewId: string, rating: Rating | null, confidence?: Confidence): Problem {
+    const ownerId = this.requireSession()
+    if (confidence !== undefined) validateConfidence(confidence)
+    const current = this.getOrThrow(ownerId, problemId)
+    const plan = planHistoryChange(current, this.historyOf(problemId), reviewId, rating, confidence)
+    this.problems.set(problemId, { ownerId, problem: plan.problem })
+    this.reviews = [
+      ...this.reviews.filter((row) => row.review.problemId !== problemId),
+      ...plan.reviews.map((review) => ({ ownerId, review })),
+    ]
+    return copy(plan.problem)
+  }
+
+  /** One problem's reviews, oldest first. */
+  private historyOf(problemId: string): ReviewLog[] {
+    return this.reviews
+      .map((row) => row.review)
+      .filter((review) => review.problemId === problemId)
+      .sort((a, b) => a.reviewedAt.localeCompare(b.reviewedAt))
   }
 
   /** Returns the signed-in user's id, or throws. */

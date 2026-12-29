@@ -38,6 +38,8 @@ export interface Problem {
   ease: number
   dueOn: IsoDate
   lastRating?: Rating
+  /** How the first solve felt. Missing on problems logged before this was saved. */
+  initialConfidence?: Confidence
 }
 
 /** What a user types when logging a problem. `solvedOn` defaults to today. */
@@ -82,6 +84,14 @@ export interface Repository {
   deleteProblem(id: string): Promise<void>
   reviewProblem(id: string, rating: Rating): Promise<Problem>
   listReviews(sinceIso: string): Promise<ReviewLog[]>
+  /** Every review of one problem, oldest first. */
+  listProblemReviews(problemId: string): Promise<ReviewLog[]>
+  /**
+   * Changes or deletes a past review and rebuilds the schedule from the ones
+   * left. `confidence` is needed only when the first choice can't be worked out.
+   */
+  editReview(problemId: string, reviewId: string, rating: Rating, confidence?: Confidence): Promise<Problem>
+  deleteReview(problemId: string, reviewId: string, confidence?: Confidence): Promise<Problem>
 }
 
 /** An error whose message is safe to show the user as is. */

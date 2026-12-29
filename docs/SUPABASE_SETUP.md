@@ -12,7 +12,15 @@ This guide walks through connecting Recall to your own free Supabase project for
 
 1. Open the **SQL Editor** in your Supabase dashboard.
 2. Copy the entire contents of [`supabase/schema.sql`](../supabase/schema.sql), paste it into a new query, and click **Run**.
-3. This creates the `user_problems` and `review_logs` tables along with their indexes and row-level security (RLS) policies.
+3. This creates the `user_problems` and `review_logs` tables along with their indexes and row-level security (RLS) policies, and the function that saves edited review history.
+
+### Updating an existing project
+
+`schema.sql` is only for new projects. If you ran it before, run any newer files from [`supabase/migrations`](../supabase/migrations) in the **SQL Editor**, in order, **before** you update the app. Running one twice is safe.
+
+| File | Adds |
+| --- | --- |
+| `001_initial_confidence.sql` | Editing and deleting past reviews |
 
 ## 3. Find your Project URL and public anon key
 
@@ -59,7 +67,7 @@ cd app
 npm run verify:rls
 ```
 
-It reads `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `RLS_USER_A_EMAIL`, `RLS_USER_A_PASSWORD`, `RLS_USER_B_EMAIL`, and `RLS_USER_B_PASSWORD` from your environment, tests cross-user isolation, and cleans up its own test rows afterward.
+It reads `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `RLS_USER_A_EMAIL`, `RLS_USER_A_PASSWORD`, `RLS_USER_B_EMAIL`, and `RLS_USER_B_PASSWORD` from your environment, tests cross-user isolation (including `save_review_history`), and cleans up its own test rows afterward.
 
 For end-to-end UI verification, see [docs/MANUAL_TEST_SUPABASE.md](MANUAL_TEST_SUPABASE.md).
 
@@ -67,4 +75,5 @@ For end-to-end UI verification, see [docs/MANUAL_TEST_SUPABASE.md](MANUAL_TEST_S
 
 - **`VITE_SUPABASE_URL is missing` / `Missing Supabase environment variables`**: Ensure `app/.env.local` exists, `VITE_DATA_SOURCE=supabase` is set, and both `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are non-empty. Restart `npm run dev` after editing `.env.local`.
 - **Invalid URL or key errors**: Confirm `VITE_SUPABASE_URL` starts with `https://` and has no trailing spaces, and that you copied the **anon / public** key rather than the `service_role` key.
+- **`The database needs an update`**: Run the files in `supabase/migrations`, as described in step 2.
 - **Email not confirmed**: If login fails after signup, check your inbox for the confirmation link or disable **Confirm email** in **Authentication → Providers → Email** for your dev project.

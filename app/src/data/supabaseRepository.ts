@@ -20,7 +20,8 @@ import {
   type ReviewLog,
   type Session,
 } from './repository'
-import { DEFAULT_TOPIC, validateCredentials, validateNewProblem, validateRating } from './validation'
+import { planHistoryChange } from './reviewHistory'
+import { DEFAULT_TOPIC, validateConfidence, validateCredentials, validateNewProblem, validateRating } from './validation'
 
 export interface SupabaseRepositoryOptions {
   /** The user's local calendar date. Injectable for tests. */
@@ -46,6 +47,7 @@ export interface UserProblemRow {
   ease: number | string
   due_on: string
   last_rating: Rating | null
+  initial_confidence: Confidence | null
 }
 
 export interface ReviewLogRow {
@@ -75,6 +77,7 @@ export function toProblem(row: UserProblemRow): Problem {
     ease: Number(row.ease),
     dueOn: row.due_on,
     lastRating: row.last_rating ?? undefined,
+    initialConfidence: row.initial_confidence ?? undefined,
   }
 }
 
@@ -84,6 +87,7 @@ export function toProblemRow(
   input: NewProblem,
   schedule: ScheduleState,
   solvedOn: IsoDate,
+  confidence: Confidence,
 ): Omit<UserProblemRow, 'id'> {
   return {
     user_id: userId,
@@ -101,6 +105,7 @@ export function toProblemRow(
     ease: schedule.ease,
     due_on: schedule.dueOn,
     last_rating: null,
+    initial_confidence: confidence,
   }
 }
 
@@ -205,8 +210,19 @@ export function mapSupabaseError(error: unknown): Error {
     return new RepositoryError('duplicate', 'That item already exists. Refresh the list and check.')
   }
 
-  if (code === 'PGRST116') {
+  // P0002 is raised by save_review_history when the problem isn't the user's.
+  if (code === 'PGRST116' || code === 'P0002') {
     return new RepositoryError('not-found', 'That problem no longer exists. Refresh the list.')
+  }
+
+  // 55000 is raised by save_review_history when the history changed since it was read.
+  if (code === '55000') {
+    return new RepositoryError('not-found', 'This review history changed somewhere else. Close it and open it again.')
+  }
+
+  // The API doesn't know a function (PGRST202) or a column (PGRST204): a migration hasn't been run.
+  if (code === 'PGRST202' || code === 'PGRST204') {
+    return new RepositoryError('validation', 'The database needs an update. Run the files in supabase/migrations, then try again.')
   }
 
   if (code === '42501' || status === 403 || /row-level security|permission denied/i.test(message)) {
@@ -283,16 +299,14 @@ export class SupabaseRepository implements Repository {
 
   async addProblem(input: NewProblem, confidence: Confidence): Promise<Problem> {
     const userId = await this.requireUserId()
-    if (confidence !== 'struggled' && confidence !== 'okay' && confidence !== 'smooth') {
-      throw new RepositoryError('validation', 'Choose how the solve felt: struggled, okay or smooth.')
-    }
+    validateConfidence(confidence)
     const clean = validateNewProblem(input)
     const solvedOn = clean.solvedOn ?? this.today()
     const schedule = initialSchedule(confidence, solvedOn)
 
     const { data, error } = await this.client
       .from('user_problems')
-      .insert(toProblemRow(userId, clean, schedule, solvedOn))
+      .insert(toProblemRow(userId, clean, schedule, solvedOn, confidence))
       .select('*')
       .single()
     if (error) throw mapSupabaseError(error)
@@ -380,6 +394,59 @@ export class SupabaseRepository implements Repository {
     return ((data ?? []) as ReviewLogRow[])
       .map(toReviewLog)
       .sort((a, b) => a.reviewedAt.localeCompare(b.reviewedAt))
+  }
+
+  async listProblemReviews(problemId: string): Promise<ReviewLog[]> {
+    await this.requireUserId()
+    await this.getProblemOrThrow(problemId)
+    return this.getHistory(problemId)
+  }
+
+  async editReview(problemId: string, reviewId: string, rating: Rating, confidence?: Confidence): Promise<Problem> {
+    validateRating(rating)
+    return this.changeHistory(problemId, reviewId, rating, confidence)
+  }
+
+  async deleteReview(problemId: string, reviewId: string, confidence?: Confidence): Promise<Problem> {
+    return this.changeHistory(problemId, reviewId, null, confidence)
+  }
+
+  /** The schedule is worked out here; the database function only saves it, all or nothing. */
+  private async changeHistory(
+    problemId: string,
+    reviewId: string,
+    rating: Rating | null,
+    confidence?: Confidence,
+  ): Promise<Problem> {
+    await this.requireUserId()
+    if (confidence !== undefined) validateConfidence(confidence)
+    const current = await this.getProblemOrThrow(problemId)
+    const plan = planHistoryChange(current, await this.getHistory(problemId), reviewId, rating, confidence)
+
+    const { data, error } = await this.client.rpc('save_review_history', {
+      p_problem_id: problemId,
+      p_initial_confidence: plan.problem.initialConfidence,
+      p_reps: plan.problem.reps,
+      p_interval_days: plan.problem.intervalDays,
+      p_ease: plan.problem.ease,
+      p_due_on: plan.problem.dueOn,
+      p_last_rating: plan.problem.lastRating ?? null,
+      p_reviews: plan.reviews.map(({ id, rating, intervalAfter }) => ({ id, rating, interval_after: intervalAfter })),
+      p_deleted_review_id: rating === null ? reviewId : null,
+    })
+    if (error) throw mapSupabaseError(error)
+    return toProblem(data as UserProblemRow)
+  }
+
+  /** One problem's reviews, oldest first. */
+  private async getHistory(problemId: string): Promise<ReviewLog[]> {
+    const { data, error } = await this.client
+      .from('review_logs')
+      .select('*')
+      .eq('user_problem_id', problemId)
+      .order('reviewed_at', { ascending: true })
+    if (error) throw mapSupabaseError(error)
+    return ((data ?? []) as ReviewLogRow[]).map(toReviewLog)
   }
 
   private async requireUserId(): Promise<string> {

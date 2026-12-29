@@ -13,6 +13,9 @@ const REQUIRED_ENV_VARS = [
 // Postgres "insufficient_privilege": what a row-level security rejection returns.
 const RLS_DENIED = '42501'
 
+// "no_data_found": save_review_history raises it when the problem isn't the caller's.
+const NOT_OWN_PROBLEM = 'P0002'
+
 /**
  * Checks that all required environment variables are non-empty.
  * Returns the list of missing variable names without ever returning their values.
@@ -86,6 +89,18 @@ async function main() {
     interval_after: 1,
   })
 
+  const historyArgs = (problemId, logId, rating) => ({
+    p_problem_id: problemId,
+    p_initial_confidence: 'okay',
+    p_reps: 1,
+    p_interval_days: 5,
+    p_ease: 2.5,
+    p_due_on: '2030-01-01',
+    p_last_rating: rating,
+    p_reviews: [{ id: logId, rating, interval_after: 5 }],
+    p_deleted_review_id: null,
+  })
+
   let problemId = null
 
   try {
@@ -153,14 +168,39 @@ async function main() {
     const anonLogs = await anonClient.from('review_logs').select('id').eq('id', log.data.id)
     const hidden = (r) => r.error?.code === RLS_DENIED || (!r.error && r.data.length === 0)
     record('(e) Signed-out reads return nothing', hidden(anonProblems) && hidden(anonLogs))
+
+    // (f) save_review_history works on A's own problem, and only for A.
+    const saved = await clientA.rpc('save_review_history', historyArgs(problemId, log.data.id, 4))
+    const savedLog = await readLog()
+    record(
+      '(f) User A can save review history',
+      !saved.error && saved.data?.due_on === '2030-01-01' && savedLog.data?.[0]?.rating === 4,
+      saved.error?.message,
+    )
+    const bSave = await clientB.rpc('save_review_history', historyArgs(problemId, log.data.id, 1))
+    record('(f) User B saving User A history is rejected', bSave.error?.code === NOT_OWN_PROBLEM, bSave.error?.code)
+    const bDelete = await clientB.rpc('save_review_history', {
+      ...historyArgs(problemId, log.data.id, 1),
+      p_reviews: [],
+      p_deleted_review_id: log.data.id,
+    })
+    record('(f) User B deleting from User A history is rejected', bDelete.error?.code === NOT_OWN_PROBLEM, bDelete.error?.code)
+    const anonSave = await anonClient.rpc('save_review_history', historyArgs(problemId, log.data.id, 1))
+    record('(f) Signed-out history save is rejected', anonSave.error?.code === RLS_DENIED, anonSave.error?.code)
+    const keptProblem = await clientA.from('user_problems').select('last_rating').eq('id', problemId)
+    const keptLog = await readLog()
+    record(
+      '(f) Rejected saves change nothing',
+      keptProblem.data?.[0]?.last_rating === 4 && keptLog.data?.[0]?.rating === 4,
+    )
   } finally {
-    // (f) Deleting the problem also deletes its review logs (on delete cascade).
+    // (g) Deleting the problem also deletes its review logs (on delete cascade).
     let cleanupOk = true
     if (problemId) {
       const removed = await clientA.from('user_problems').delete().eq('id', problemId)
       cleanupOk = !removed.error
     }
-    record('(f) Cleanup test rows', cleanupOk)
+    record('(g) Cleanup test rows', cleanupOk)
     process.exitCode = allChecksPassed(results) ? 0 : 1
   }
 }

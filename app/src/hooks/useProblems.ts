@@ -92,5 +92,19 @@ export function useProblems() {
     return updated
   }, [])
 
-  return { problems, loadError, reload: load, add, update, remove, review }
+  const editReview = useCallback(async (id: string, reviewId: string, rating: Rating, confidence?: Confidence) => {
+    const updated = await repository.editReview(id, reviewId, rating, confidence)
+    replace(updated)
+    notifyProblemsChanged()
+    return updated
+  }, [])
+
+  const deleteReview = useCallback(async (id: string, reviewId: string, confidence?: Confidence) => {
+    const updated = await repository.deleteReview(id, reviewId, confidence)
+    replace(updated)
+    notifyProblemsChanged()
+    return updated
+  }, [])
+
+  return { problems, loadError, reload: load, add, update, remove, review, editReview, deleteReview }
 }

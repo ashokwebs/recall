@@ -3,7 +3,8 @@
  * the real backend would. Messages say what is wrong and how to fix it.
  */
 import { isIsoDate } from '../lib/dates'
-import { DIFFICULTIES, PLATFORMS, RepositoryError, type NewProblem } from './repository'
+import { CONFIDENCES } from '../lib/scheduler'
+import { DIFFICULTIES, PLATFORMS, RepositoryError, type Confidence, type NewProblem } from './repository'
 
 export const LIMITS = { title: 200, topic: 60, notes: 5000, url: 2000 } as const
 
@@ -76,6 +77,10 @@ export function validateRating(rating: number): asserts rating is 1 | 2 | 3 | 4 
   if (rating !== 1 && rating !== 2 && rating !== 3 && rating !== 4) {
     fail('Choose Again, Hard, Good or Easy.')
   }
+}
+
+export function validateConfidence(confidence: string): asserts confidence is Confidence {
+  if (!CONFIDENCES.some((value) => value === confidence)) fail('Choose how the solve felt: struggled, okay or smooth.')
 }
 
 export function validateCredentials(email: string, password: string): void {

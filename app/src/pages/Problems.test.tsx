@@ -4,6 +4,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { filterProblems, NO_FILTERS } from '../components/problems/filterProblems'
 import type { MockRepository } from '../data/mockRepository'
+import { RepositoryError } from '../data/repository'
 import { useFreshRepository } from '../test/freshRepository'
 import Problems from './Problems'
 
@@ -113,6 +114,76 @@ describe('Problems', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Problems' })).toHaveFocus()
   })
 
+  async function openHistory(user: ReturnType<typeof userEvent.setup>, title: string) {
+    renderProblems()
+    await screen.findByText('40 problems logged')
+    await user.click(screen.getByRole('button', { name: `Actions for ${title}` }))
+    await user.click(screen.getByRole('menuitem', { name: 'Review history' }))
+    const dialog = screen.getByRole('dialog', { name: 'Review history' })
+    await waitFor(() => expect(within(dialog).queryByRole('list') ?? within(dialog).queryByText('No reviews yet.')).toBeInTheDocument())
+    return dialog
+  }
+  const find = async (title: string) => (await repository.listProblems()).find((p) => p.title === title)
+
+  it('changes a past rating and rebuilds the schedule', async () => {
+    const user = userEvent.setup()
+    const dialog = await openHistory(user, 'Coin Change') // struggled, then Hard, Again
+    expect(within(dialog).getAllByRole('listitem')).toHaveLength(2)
+    await user.click(within(dialog).getByRole('button', { name: /^Edit Again on / }))
+    expect(within(dialog).getByLabelText('Rating')).toHaveFocus()
+    expect(within(dialog).queryByText('How did the first solve feel?')).not.toBeInTheDocument()
+    await user.selectOptions(within(dialog).getByLabelText('Rating'), 'Easy')
+    await user.click(within(dialog).getByRole('button', { name: 'Save rating' }))
+    expect(await within(dialog).findByRole('button', { name: /^Edit Easy on / })).toHaveFocus()
+    expect(await find('Coin Change')).toMatchObject({ reps: 2, lastRating: 4 })
+  })
+
+  it('deletes every review after confirming, back to the first schedule', async () => {
+    const user = userEvent.setup()
+    const dialog = await openHistory(user, 'Coin Change')
+    await user.click(within(dialog).getByRole('button', { name: /^Delete Hard on / }))
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus()
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(within(dialog).getAllByRole('listitem')).toHaveLength(2)
+
+    await user.click(within(dialog).getByRole('button', { name: /^Delete Hard on / }))
+    await user.click(within(dialog).getByRole('button', { name: 'Delete review' }))
+    await waitFor(() => expect(within(dialog).getAllByRole('listitem')).toHaveLength(1))
+    await user.click(within(dialog).getByRole('button', { name: /^Delete Again on / }))
+    await user.click(within(dialog).getByRole('button', { name: 'Delete review' }))
+    expect(await within(dialog).findByText('No reviews yet.')).toBeInTheDocument()
+    expect(await find('Coin Change')).toMatchObject({ reps: 0, intervalDays: 1, ease: 2.3, lastRating: undefined })
+  })
+
+  it('asks how the first solve felt when the history doesn’t show it', async () => {
+    const list = repository.listProblems.bind(repository)
+    // An older problem whose saved schedule fits none of the three choices.
+    const older = { initialConfidence: undefined, ease: 1.99 }
+    vi.spyOn(repository, 'listProblems').mockImplementation(async () =>
+      (await list()).map((p) => (p.title === 'Coin Change' ? { ...p, ...older } : p)),
+    )
+    const edit = vi.spyOn(repository, 'editReview')
+    const user = userEvent.setup()
+    const dialog = await openHistory(user, 'Coin Change')
+    await user.click(within(dialog).getByRole('button', { name: /^Edit Again on / }))
+    await user.click(within(dialog).getByRole('button', { name: 'Save rating' }))
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Choose how the first solve felt.')
+    expect(edit).not.toHaveBeenCalled()
+    await user.click(within(dialog).getByRole('radio', { name: 'Smooth' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Save rating' }))
+    await waitFor(() => expect(edit).toHaveBeenCalledWith(expect.any(String), expect.any(String), 1, 'smooth'))
+  })
+
+  it('keeps the form open with the message when saving fails', async () => {
+    vi.spyOn(repository, 'deleteReview').mockRejectedValue(new RepositoryError('not-found', 'This review history changed.'))
+    const user = userEvent.setup()
+    const dialog = await openHistory(user, 'Coin Change')
+    await user.click(within(dialog).getByRole('button', { name: /^Delete Hard on / }))
+    await user.click(within(dialog).getByRole('button', { name: 'Delete review' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('This review history changed.')
+    expect(within(dialog).getByRole('button', { name: 'Delete review' })).toBeEnabled()
+  })
+
   it('closes the row menu with Escape and returns focus to its button', async () => {
     const user = userEvent.setup()
     renderProblems()
@@ -121,7 +192,7 @@ describe('Problems', () => {
     await user.click(button)
     expect(screen.getByRole('menuitem', { name: 'Edit' })).toHaveFocus()
     await user.keyboard('{ArrowDown}')
-    expect(screen.getByRole('menuitem', { name: 'Delete' })).toHaveFocus()
+    expect(screen.getByRole('menuitem', { name: 'Review history' })).toHaveFocus()
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     expect(button).toHaveFocus()

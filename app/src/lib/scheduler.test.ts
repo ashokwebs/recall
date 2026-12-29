@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { toLocalIsoDate } from './dates'
-import { applyReview, initialSchedule, MAX_INTERVAL_DAYS, MIN_EASE, previewIntervals, RATINGS, type Rating } from './scheduler'
+import {
+  applyReview,
+  CONFIDENCES,
+  inferConfidence,
+  initialSchedule,
+  MAX_INTERVAL_DAYS,
+  MIN_EASE,
+  previewIntervals,
+  RATINGS,
+  replayReviews,
+  type Rating,
+} from './scheduler'
 
 const base = { reps: 2, intervalDays: 10, ease: 2.5 }
 const day = '2026-03-10'
@@ -145,5 +156,49 @@ describe('previewIntervals', () => {
       expect(preview[rating]).toBe(applyReview(state, rating, '2026-03-01').intervalDays)
     }
     expect(preview).toEqual({ 1: 1, 2: 7, 3: 15, 4: 20 })
+  })
+})
+
+describe('replayReviews', () => {
+  it('with no reviews gives the first schedule', () => {
+    expect(replayReviews('okay', day, [])).toEqual({ schedule: initialSchedule('okay', day), intervals: [] })
+  })
+
+  it('counts each review from the day it happened, even when it was late', () => {
+    // okay: 2 days, ease 2.5. Good gives 5 days, Easy gives 5 x 2.5 x 1.3 = 16.25, so 16.
+    const result = replayReviews('okay', '2026-01-01', [
+      { rating: 3, reviewedOn: '2026-01-10' },
+      { rating: 4, reviewedOn: '2026-02-20' },
+    ])
+    expect(result.intervals).toEqual([5, 16])
+    expect(result.schedule).toEqual({ reps: 2, intervalDays: 16, ease: 2.65, dueOn: '2026-03-08' })
+  })
+})
+
+describe('inferConfidence', () => {
+  /** Every list of ratings with the given length. */
+  const histories = (length: number): Rating[][] =>
+    length === 0 ? [[]] : histories(length - 1).flatMap((start) => RATINGS.map((rating) => [...start, rating]))
+
+  it.each([0, 1, 2, 3, 4, 5])('finds the first choice for every history of %i reviews', (length) => {
+    for (const confidence of CONFIDENCES) {
+      for (const ratings of histories(length)) {
+        const { schedule, intervals } = replayReviews(confidence, day, ratings.map((rating) => ({ rating, reviewedOn: day })))
+        const reviews = ratings.map((rating, index) => ({ rating, intervalAfter: intervals[index] ?? 0 }))
+        expect(inferConfidence(schedule, reviews)).toBe(confidence)
+      }
+    }
+  })
+
+  it('returns null when more than one choice fits', () => {
+    // Seven Agains take every ease to the 1.3 floor with 1-day intervals.
+    const ratings: Rating[] = [1, 1, 1, 1, 1, 1, 1]
+    const { schedule, intervals } = replayReviews('okay', day, ratings.map((rating) => ({ rating, reviewedOn: day })))
+    const reviews = ratings.map((rating, index) => ({ rating, intervalAfter: intervals[index] ?? 0 }))
+    expect(inferConfidence(schedule, reviews)).toBeNull()
+  })
+
+  it('returns null when no choice fits', () => {
+    expect(inferConfidence({ reps: 1, intervalDays: 99, ease: 2.5 }, [{ rating: 3, intervalAfter: 99 }])).toBeNull()
   })
 })

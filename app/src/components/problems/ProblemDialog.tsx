@@ -1,20 +1,14 @@
 import { useId, useState, type FormEvent } from 'react'
 import { DIFFICULTIES, PLATFORM_LABELS, PLATFORMS, type Confidence, type Difficulty, type NewProblem, type Platform, type Problem } from '../../data'
 import { LIMITS } from '../../data/validation'
-import { cn } from '../../lib/cn'
 import { errorMessage } from '../../lib/errors'
 import { formatInterval } from '../../lib/format'
 import { initialSchedule } from '../../lib/scheduler'
 import { Button, Dialog, Input, Select, Textarea } from '../ui'
+import { ConfidenceOptions } from './ConfidenceOptions'
 
 const platformOptions = PLATFORMS.map((value) => ({ value, label: PLATFORM_LABELS[value] }))
 const difficultyOptions = DIFFICULTIES.map((value) => ({ value, label: value[0]?.toUpperCase() + value.slice(1) }))
-
-const CONFIDENCE: { value: Confidence; label: string }[] = [
-  { value: 'struggled', label: 'Struggled' },
-  { value: 'okay', label: 'Okay' },
-  { value: 'smooth', label: 'Smooth' },
-]
 
 interface FormState {
   title: string
@@ -171,31 +165,7 @@ export function ProblemDialog(props: ProblemDialogProps & { onClose: () => void 
               <legend className="text-sm font-medium">How did it feel?</legend>
               <span className="tabular text-xs text-muted">{`First review in ${formatInterval(previewDays)}.`}</span>
             </div>
-            <div className="grid grid-cols-3 overflow-hidden rounded-input border border-line bg-surface-2">
-              {CONFIDENCE.map((option, index) => {
-                const checked = form.confidence === option.value
-                return (
-                  <label
-                    key={option.value}
-                    className={cn(
-                      'flex min-h-10 cursor-pointer items-center justify-center px-3 py-1.5 text-center text-sm font-medium transition-colors duration-150 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-[-2px] has-[:focus-visible]:outline-highlight',
-                      index > 0 && 'border-l border-line',
-                      checked ? 'bg-highlight-soft text-highlight' : 'text-muted hover:text-text',
-                    )}
-                  >
-                    <input
-                      type="radio"
-                      name={`${formId}-confidence`}
-                      value={option.value}
-                      checked={checked}
-                      onChange={() => set('confidence', option.value)}
-                      className="sr-only"
-                    />
-                    <span>{option.label}</span>
-                  </label>
-                )
-              })}
-            </div>
+            <ConfidenceOptions value={form.confidence} onChange={(value) => set('confidence', value)} />
           </fieldset>
         )}
         {formError && (
