@@ -3,15 +3,15 @@
 Labels: `easy` (a few hours, good first issue), `medium` (a day or two), `hard` (needs design thinking). Each issue says what "done" means.
 
 ## Easy
-1. **Dark and light theme toggle** `easy`. Done when: a toggle in Settings swaps token values, choice persists, both themes pass contrast.
-2. **Add the remaining 60 Blind 75 problems** `easy`. Done when: `sheets/blind75.sample.json` has all 75 items in the documented format and every link opens.
-3. **Add NeetCode 150 as a sheet** `easy`. Done when: a valid sheet file exists with author credit and checked links.
-4. **Export problems to CSV** `easy`. Done when: a button on Problems downloads a CSV with all fields.
-5. **Import problems from CSV** `easy`. Done when: a file in the export format is validated and imported, with a clear error for bad rows.
-6. **Keyboard shortcuts on Today** `easy`. Done when: keys 1 to 4 rate the focused card, with a visible hint and a test.
-7. **Add a topic picker with suggestions** `easy`. Done when: the topic field suggests existing topics as you type.
+1. **Dark and light theme toggle** `easy`. Done when: a toggle in Settings swaps token values across app and auth pages (keeping Landing dark, defaulting to dark), choice persists, both themes pass contrast.
+2. **Add the remaining 60 Blind 75 problems** `easy`. Done when: `sheets/blind75.sample.json` (keeping slug `blind75-sample`) has all 75 items in the documented format and every link opens.
+3. **Add NeetCode 150 as a sheet** `easy`. Done when: a valid sheet file exists with author credit, checked links, and placeholder contributor cards removed.
+4. **Export problems to CSV** `easy`. Done when: a button on Problems downloads a CSV of all logged problems with all fields including schedule fields.
+6. **Keyboard shortcuts on Today** `easy`. Done when: keys 1 to 4 rate the focused card (or top card when none is focused), with a visible hint and a test.
+7. **Add a topic picker with suggestions** `easy`. Done when: the topic field suggests existing topics as you type on Today and Problems.
 
 ## Medium
+5. **Import problems from CSV** `medium`. Done when: a CSV in the export format is validated and imported (restoring schedule if present or using `"okay"`), skipping duplicate links with a count, clear row errors, and tests.
 8. **Add Striver A2Z as a sheet** `medium`. Done when: the sheet file includes topic grouping and all links are checked.
 9. **Streak calendar heatmap** `medium`. Done when: the dashboard shows the last 12 weeks of review activity, accessible and responsive.
 10. **Daily review limit setting** `medium`. Done when: users can cap reviews per day and overflow rolls to the next day, with tests.
