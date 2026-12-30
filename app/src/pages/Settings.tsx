@@ -4,13 +4,21 @@ import { PageHeader } from '../components/layout/PageHeader'
 import { Badge, Button } from '../components/ui'
 import { resetDemoData } from '../data'
 import { useAuth } from '../hooks/useAuth'
+import { useTheme, type Theme } from '../hooks/useTheme'
 import { useToast } from '../hooks/useToast'
+import { cn } from '../lib/cn'
 import { errorMessage } from '../lib/errors'
+
+const THEME_OPTIONS: readonly { value: Theme; label: string }[] = [
+  { value: 'dark', label: 'Dark' },
+  { value: 'light', label: 'Light' },
+]
 
 export default function Settings() {
   const { user, mode, signOut } = useAuth()
   const navigate = useNavigate()
   const { showToast } = useToast()
+  const [theme, setTheme] = useTheme()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -39,7 +47,40 @@ export default function Settings() {
       </PageHeader>
 
       <div className="divide-y divide-line border-b border-line">
-        <section aria-labelledby="settings-account" className="grid gap-6 py-8 first:pt-2 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)] lg:gap-12">
+        <section aria-labelledby="settings-appearance" className="grid gap-6 py-8 first:pt-2 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)] lg:gap-12">
+          <div className="flex flex-col gap-1">
+            <h2 id="settings-appearance" className="font-title text-xl">
+              Appearance
+            </h2>
+            <p className="text-sm text-muted">
+              Choose dark or light mode for the app. Saved in this browser. The landing page always stays dark.
+            </p>
+          </div>
+
+          <div className="flex flex-col items-start gap-3 rounded-card border border-line bg-surface p-5 sm:p-6">
+            <div role="group" aria-label="Theme" className="inline-flex rounded-pill border border-line bg-surface-2 p-1">
+              {THEME_OPTIONS.map((option) => {
+                const active = theme === option.value
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setTheme(option.value)}
+                    className={cn(
+                      'min-h-11 rounded-pill px-5 text-sm font-medium transition-colors duration-150 lg:min-h-9',
+                      active ? 'bg-highlight text-highlight-ink' : 'text-muted hover:text-text',
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </section>
+
+        <section aria-labelledby="settings-account" className="grid gap-6 py-8 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)] lg:gap-12">
           <div className="flex flex-col gap-1">
             <h2 id="settings-account" className="font-title text-xl">
               Account

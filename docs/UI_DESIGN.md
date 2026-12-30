@@ -3,12 +3,25 @@
 These rules describe the UI as implemented in `app/src`. Match existing patterns and tokens when adding or editing components.
 
 ## Tokens and theming (`src/styles/tokens.css`, `src/styles/global.css`)
-- Dark is the default theme (`color-scheme: dark`). All colours live in `src/styles/tokens.css`:
-  - Surfaces: `--ink` (`#0f1324`), `--ink-elevated` (`#13182c`), `--surface` (`#171c33`), `--surface-2` (`#1f2542`), `--surface-elevated` (`#232a4b`), `--ink-backdrop` (`rgb(15 19 36 / 0.76)`).
-  - Lines & text: `--line` (`#2c3358`), `--line-subtle` (`rgb(44 51 88 / 0.55)`), `--text` (`#eceaf4`), `--muted` (`#9a9cb8`).
-  - Accent: `--highlight` (`#ffd54a`), `--highlight-ink` (`#1b1600`), `--highlight-soft` (`rgb(255 213 74 / 0.12)`), `--highlight-ring` (`rgb(255 213 74 / 0.42)`).
-  - Status (badges, rating hovers, errors): `--easy` (`#5cd6b0`), `--medium` (`#ffb454`), `--hard` (`#ff7a90`), `--error` (`var(--hard)`).
-  - Shadow: `--menu-shadow` (`0 12px 32px rgb(0 0 0 / 0.45)`).
+- Dark is the default theme (`:root`, `:root[data-theme='dark']`, `color-scheme: dark`). Users can switch between dark and light in `Settings` (`Appearance`); the choice persists in `localStorage` under `recall:theme` (`useTheme`).
+- The landing page (`/`) always renders with `data-theme="dark"` without overwriting the saved preference. When navigating back into app or auth routes, `useThemeSync` in `src/routes.tsx` restores the saved theme. An inline script in `app/index.html` applies the theme before first paint and handles both clean URLs and the preview build's hash URLs (`#/...`).
+- All colours live in `src/styles/tokens.css`:
+  - **Dark (`:root`, `:root[data-theme='dark']`, `color-scheme: dark`):**
+    - Surfaces: `--ink` (`#0f1324`), `--ink-elevated` (`#13182c`), `--surface` (`#171c33`), `--surface-2` (`#1f2542`), `--surface-elevated` (`#232a4b`), `--ink-backdrop` (`rgb(15 19 36 / 0.76)`).
+    - Lines & text: `--line` (`#2c3358`), `--line-subtle` (`rgb(44 51 88 / 0.55)`), `--text` (`#eceaf4`), `--muted` (`#9a9cb8`).
+    - Accent: `--highlight` (`#ffd54a`), `--highlight-ink` (`#1b1600`), `--highlight-soft` (`rgb(255 213 74 / 0.12)`), `--highlight-ring` (`rgb(255 213 74 / 0.42)`).
+    - Status (badges, rating hovers, errors): `--easy` (`#5cd6b0`), `--medium` (`#ffb454`), `--hard` (`#ff7a90`), `--error` (`var(--hard)`).
+    - Shadow: `--menu-shadow` (`0 12px 32px rgb(0 0 0 / 0.45)`).
+  - **Light (`:root[data-theme='light']`, `color-scheme: light`):**
+    - Surfaces: `--ink` (`#f6f7fb`), `--ink-elevated` (`#eef0f7`), `--surface` (`#ffffff`), `--surface-2` (`#e7eaf4`), `--surface-elevated` (`#dde2f0`), `--ink-backdrop` (`rgb(15 19 36 / 0.45)`).
+    - Lines & text: `--line` (`#cfd5e6`), `--line-subtle` (`rgb(148 158 190 / 0.45)`), `--text` (`#15192d`), `--muted` (`#505675`).
+    - Accent: `--highlight` (`#8a5800`), `--highlight-ink` (`#ffffff`), `--highlight-soft` (`rgb(138 88 0 / 0.1)`), `--highlight-ring` (`rgb(138 88 0 / 0.35)`).
+    - Status (badges, rating hovers, errors): `--easy` (`#0b5f59`), `--medium` (`#854a08`), `--hard` (`#a90f36`), `--error` (`var(--hard)`).
+    - Shadow: `--menu-shadow` (`0 12px 32px rgb(15 19 36 / 0.12)`).
+- **Intentional hardcoded colour exceptions:**
+  - `src/components/landing/HeroHalftoneCanvas.tsx` and `src/components/landing/ReactiveGrid.tsx` draw dark-theme yellow artwork directly on `<canvas>` (the landing page is always dark).
+  - `app/public/favicon.svg` uses the brand dark background (`#0F1324`) and yellow curve (`#FFD54A`).
+  - App SVGs (`BrandCurve`, `MiniCurve`, `Logo`, and the Dashboard chart) use CSS variables (`var(--...)` / `currentColor`) so they follow the active theme.
 - Tailwind v4 `@theme inline` in `src/styles/global.css` resets default palettes, fonts, radii, text sizes, shadows, and container widths (`--*: initial`) so only token-backed utilities are available (`rounded-input` `6px`, `rounded-card` `12px`, `rounded-pill` `999px`, `max-w-landing`/`max-w-app` `1200px`, `max-w-prose` `62ch`).
 
 ## Typography
@@ -31,7 +44,7 @@ These rules describe the UI as implemented in `app/src`. Match existing patterns
 - **Sheets (`src/pages/Sheets.tsx`, `SheetDetail.tsx`):** Lists bundled sheets (plus upcoming contributor-needed sheets) with `ProgressBar` and difficulty badges; `SheetDetail` groups items by topic with topic-jump pills and one-tap add.
 - **Dashboard (`src/pages/Dashboard.tsx`):** 4-cell hairline-divided KPI ledger, 14-day SVG bar chart with hover readout, topic strength bars, and weakest-topic links to `/problems`.
 - **Login & Signup (`src/pages/Login.tsx`, `src/pages/Signup.tsx`):** `lg:grid-cols-2` split layout with `BrandCurve` panel on desktop and animated `Card` form using `Input` and `PasswordInput`.
-- **Settings & 404 (`src/pages/Settings.tsx`, `src/pages/NotFound.tsx`):** Two-column hairline-divided `Settings` sections (Account + read-only Scheduling model); minimal `NotFound` page with `MiniCurve`.
+- **Settings & 404 (`src/pages/Settings.tsx`, `src/pages/NotFound.tsx`):** Two-column hairline-divided `Settings` sections (Appearance theme toggle + Account + read-only Scheduling model); minimal `NotFound` page with `MiniCurve`.
 
 ## Landing page (`src/pages/Landing.tsx`)
 - **Nav (`LandingNav.tsx`):** Floating PillNav (`The curve`, `Sheets`, `Extension`, `Contribute`, `Start revising`) with GSAP circular hover fill, `IntersectionObserver` active pill, and Escape-dismissible mobile menu.

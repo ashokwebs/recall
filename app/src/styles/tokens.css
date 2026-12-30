@@ -1,8 +1,9 @@
 /*
  * Design tokens. Dark is the default theme. Every colour in the app comes
- * from here, so a light theme later is a token swap.
+ * from here, so switching between dark and light is a token swap.
  */
-:root {
+:root,
+:root[data-theme='dark'] {
   --ink: #0f1324;
   --surface: #171c33;
   --surface-2: #1f2542;
@@ -30,6 +31,35 @@
   --size-xs: 0.8125rem;
 
   color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  --ink: #f6f7fb;
+  --surface: #ffffff;
+  --surface-2: #e7eaf4;
+  --line: #cfd5e6;
+  --text: #15192d;
+  --muted: #505675;
+  --highlight: #8a5800;
+  --highlight-ink: #ffffff;
+
+  /* Derived surface, hairline, and highlight tokens. */
+  --ink-elevated: #eef0f7;
+  --surface-elevated: #dde2f0;
+  --line-subtle: rgb(148 158 190 / 0.45);
+  --highlight-soft: rgb(138 88 0 / 0.1);
+  --highlight-ring: rgb(138 88 0 / 0.35);
+  --ink-backdrop: rgb(15 19 36 / 0.45);
+
+  /* Status colours tuned for >= 4.5:1 contrast on light surfaces. */
+  --easy: #0b5f59;
+  --medium: #854a08;
+  --hard: #a90f36;
+  --error: var(--hard);
+
+  --menu-shadow: 0 12px 32px rgb(15 19 36 / 0.12);
+
+  color-scheme: light;
 }
 
 /* Keep small UI text >= 14px on phones and tablets. */
