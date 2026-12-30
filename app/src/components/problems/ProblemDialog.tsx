@@ -6,6 +6,7 @@ import { formatInterval } from '../../lib/format'
 import { initialSchedule } from '../../lib/scheduler'
 import { Button, Dialog, Input, Select, Textarea } from '../ui'
 import { ConfidenceOptions } from './ConfidenceOptions'
+import { TopicPicker } from './TopicPicker'
 
 const platformOptions = PLATFORMS.map((value) => ({ value, label: PLATFORM_LABELS[value] }))
 const difficultyOptions = DIFFICULTIES.map((value) => ({ value, label: value[0]?.toUpperCase() + value.slice(1) }))
@@ -44,9 +45,10 @@ function linkError(url: string): string | undefined {
   return 'Enter a full link that starts with https://, or leave it empty.'
 }
 
-export type ProblemDialogProps =
+export type ProblemDialogProps = (
   | { mode: 'add'; onSubmit: (input: NewProblem, confidence: Confidence) => Promise<unknown>; problem?: undefined }
   | { mode: 'edit'; problem: Problem; onSubmit: (input: NewProblem) => Promise<unknown> }
+) & { topics?: readonly string[] }
 
 /**
  * Add or edit a problem. Mount it only while open (with a `key` per problem)
@@ -141,13 +143,14 @@ export function ProblemDialog(props: ProblemDialogProps & { onClose: () => void 
         <div className="grid gap-3 sm:grid-cols-3">
           <Select label="Platform" options={platformOptions} value={form.platform} onChange={(event) => set('platform', event.target.value as Platform)} />
           <Select label="Difficulty" options={difficultyOptions} value={form.difficulty} onChange={(event) => set('difficulty', event.target.value as Difficulty)} />
-          <Input
+          <TopicPicker
+            id={`${formId}-topic`}
             label="Topic"
             value={form.topic}
-            onChange={(event) => set('topic', event.target.value)}
+            onChange={(value) => set('topic', value)}
+            suggestions={props.topics ?? []}
             placeholder="arrays, graphs, dp"
             maxLength={LIMITS.topic}
-            autoComplete="off"
           />
         </div>
         <Textarea

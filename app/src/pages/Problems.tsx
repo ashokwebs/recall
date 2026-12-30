@@ -354,6 +354,7 @@ export default function Problems() {
       {adding && (
         <ProblemDialog
           mode="add"
+          topics={topics}
           onClose={() => setAdding(false)}
           onSubmit={async (input, confidence) => {
             const wasEmpty = problems?.length === 0
@@ -370,6 +371,7 @@ export default function Problems() {
           key={editing.id}
           mode="edit"
           problem={editing}
+          topics={topics}
           onClose={() => setEditing(null)}
           onSubmit={async (input) => {
             const updated = await update(editing.id, input)
