@@ -16,7 +16,7 @@ These rules describe the UI as implemented in `app/src`. Match existing patterns
     - Surfaces: `--ink` (`#f6f7fb`), `--ink-elevated` (`#eef0f7`), `--surface` (`#ffffff`), `--surface-2` (`#e7eaf4`), `--surface-elevated` (`#dde2f0`), `--ink-backdrop` (`rgb(15 19 36 / 0.45)`).
     - Lines & text: `--line` (`#cfd5e6`), `--line-subtle` (`rgb(148 158 190 / 0.45)`), `--text` (`#15192d`), `--muted` (`#505675`).
     - Accent: `--highlight` (`#8a5800`), `--highlight-ink` (`#ffffff`), `--highlight-soft` (`rgb(138 88 0 / 0.1)`), `--highlight-ring` (`rgb(138 88 0 / 0.35)`).
-    - Status (badges, rating hovers, errors): `--easy` (`#0f766e`), `--medium` (`#9f580a`), `--hard` (`#be123c`), `--error` (`var(--hard)`).
+    - Status (badges, rating hovers, errors): `--easy` (`#0b5f59`), `--medium` (`#854a08`), `--hard` (`#a90f36`), `--error` (`var(--hard)`).
     - Shadow: `--menu-shadow` (`0 12px 32px rgb(15 19 36 / 0.12)`).
 - **Intentional hardcoded colour exceptions:**
   - `src/components/landing/HeroHalftoneCanvas.tsx` and `src/components/landing/ReactiveGrid.tsx` draw dark-theme yellow artwork directly on `<canvas>` (the landing page is always dark).

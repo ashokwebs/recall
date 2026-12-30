@@ -52,9 +52,9 @@
   --ink-backdrop: rgb(15 19 36 / 0.45);
 
   /* Status colours tuned for >= 4.5:1 contrast on light surfaces. */
-  --easy: #0f766e;
-  --medium: #9f580a;
-  --hard: #be123c;
+  --easy: #0b5f59;
+  --medium: #854a08;
+  --hard: #a90f36;
   --error: var(--hard);
 
   --menu-shadow: 0 12px 32px rgb(15 19 36 / 0.12);
