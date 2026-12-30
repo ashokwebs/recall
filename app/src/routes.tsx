@@ -1,9 +1,10 @@
 import { lazy, Suspense, type ReactNode } from 'react'
-import { Outlet, type RouteObject } from 'react-router'
+import { Outlet, useLocation, type RouteObject } from 'react-router'
 import { AppLayout } from './components/layout/AppLayout'
 import { AuthProvider } from './components/layout/AuthProvider'
 import { RouteError } from './components/layout/RouteError'
 import { GuestRoute, ProtectedRoute } from './components/layout/RouteGuards'
+import { useThemeSync } from './hooks/useTheme'
 import Dashboard from './pages/Dashboard'
 import NotFound from './pages/NotFound'
 import Problems from './pages/Problems'
@@ -22,6 +23,8 @@ function Lazy({ children }: { children: ReactNode }) {
 }
 
 function AuthRoot() {
+  const { pathname } = useLocation()
+  useThemeSync(pathname)
   return (
     <AuthProvider>
       <Outlet />

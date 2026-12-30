@@ -7,6 +7,23 @@
     <meta name="theme-color" content="#0F1324" />
     <meta name="description" content="Recall schedules your DSA revision so a problem you solved once stays solved." />
     <title>Recall</title>
+    <script>
+      (function () {
+        var theme = 'dark'
+        try {
+          var saved = localStorage.getItem('recall:theme')
+          if (saved === 'light' || saved === 'dark') theme = saved
+        } catch (e) {}
+        var hash = location.hash
+        var path = hash.startsWith('#/') ? hash.slice(1).split(/[?#]/)[0] : location.pathname
+        var isLanding = path === '/' || path === '' || path.endsWith('/index.html')
+        var applied = isLanding ? 'dark' : theme
+        document.documentElement.dataset.theme = applied
+        document.documentElement.style.colorScheme = applied
+        var meta = document.querySelector('meta[name="theme-color"]')
+        if (meta) meta.setAttribute('content', applied === 'light' ? '#f6f7fb' : '#0f1324')
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>
