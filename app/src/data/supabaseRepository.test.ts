@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { toLocalIsoDate } from '../lib/dates'
 import { errorMessage, NetworkError } from '../lib/errors'
 import { applyReview, initialSchedule, RATINGS, type Confidence } from '../lib/scheduler'
+import { createFakeSupabaseClient } from '../test/fakeSupabaseClient'
 import { MockRepository } from './mockRepository'
 import { RepositoryError, type NewProblem, type Repository } from './repository'
 import { readSupabaseConfig } from './supabaseClient'
-import { mapSupabaseError, SupabaseRepository, toProblem, toProblemRow, type ReviewLogRow, type UserProblemRow } from './supabaseRepository'
+import { mapSupabaseError, SupabaseRepository, toProblem, toProblemRow } from './supabaseRepository'
 
 const TODAY = '2026-03-10'
 const NOW = new Date('2026-03-10T14:00:00Z')
@@ -19,221 +20,6 @@ vi.mock('./supabaseClient', async (importOriginal) => {
     getSupabaseClient: () => mockGetSupabaseClient(),
   }
 })
-
-/** Minimal in-memory fake of SupabaseClient enforcing user_id RLS, unique (user_id, url), and cascade deletes. */
-function createFakeSupabaseClient(options: { initialUser?: { id: string; email: string } | null; requireConfirm?: boolean } = {}) {
-  let idSeq = 0
-  const nextId = () => `supa-${++idSeq}`
-  const users = new Map<string, { id: string; email: string; password: string }>()
-  let currentUser: { id: string; email: string } | null =
-    options.initialUser === undefined ? { id: 'user-1', email: 'u1@example.com' } : options.initialUser
-
-  let problems: UserProblemRow[] = []
-  let reviews: ReviewLogRow[] = []
-
-  const getValue = (row: Record<string, unknown>, col: string) => row[col]
-
-  function buildProblemsQuery() {
-    const filters: Array<(r: UserProblemRow) => boolean> = []
-    const orders: Array<{ col: string; ascending: boolean }> = []
-
-    const applyFilters = () =>
-      problems.filter((r) => (!currentUser ? false : r.user_id === currentUser.id && filters.every((f) => f(r))))
-
-    const applySort = (rows: UserProblemRow[]) => {
-      if (orders.length === 0) return rows
-      return [...rows].sort((a, b) => {
-        for (const { col, ascending } of orders) {
-          const av = String(getValue(a as unknown as Record<string, unknown>, col) ?? '')
-          const bv = String(getValue(b as unknown as Record<string, unknown>, col) ?? '')
-          const cmp = av.localeCompare(bv)
-          if (cmp !== 0) return ascending ? cmp : -cmp
-        }
-        return 0
-      })
-    }
-
-    const query = {
-      select: () => query,
-      eq: (col: string, val: unknown) => {
-        filters.push((r) => getValue(r as unknown as Record<string, unknown>, col) === val)
-        return query
-      },
-      order: (col: string, opts?: { ascending?: boolean }) => {
-        orders.push({ col, ascending: opts?.ascending ?? true })
-        return query
-      },
-      maybeSingle: async () => {
-        const rows = applySort(applyFilters())
-        return { data: rows[0] ? { ...rows[0] } : null, error: null }
-      },
-      single: async () => {
-        const rows = applySort(applyFilters())
-        if (!rows[0]) return { data: null, error: { code: 'PGRST116', message: 'Not found' } }
-        return { data: { ...rows[0] }, error: null }
-      },
-      insert: (row: Omit<UserProblemRow, 'id'>) => {
-        const insertChain = {
-          select: () => insertChain,
-          single: async () => {
-            if (!currentUser || row.user_id !== currentUser.id) {
-              return { data: null, error: { code: '42501', message: 'new row violates row-level security policy' } }
-            }
-            if (row.url !== null && problems.some((p) => p.user_id === currentUser?.id && p.url === row.url)) {
-              return {
-                data: null,
-                error: { code: '23505', message: 'duplicate key value violates unique constraint "user_problems_url_uniq"' },
-              }
-            }
-            const created: UserProblemRow = { ...row, id: nextId() }
-            problems.push(created)
-            return { data: { ...created }, error: null }
-          },
-        }
-        return insertChain
-      },
-      update: (patch: Partial<UserProblemRow>) => {
-        const updateFilters: Array<(r: UserProblemRow) => boolean> = []
-        const updateChain = {
-          eq: (col: string, val: unknown) => {
-            updateFilters.push((r) => getValue(r as unknown as Record<string, unknown>, col) === val)
-            return updateChain
-          },
-          select: () => updateChain,
-          single: async () => {
-            if (!currentUser) return { data: null, error: { code: '42501', message: 'row-level security' } }
-            const idx = problems.findIndex((r) => r.user_id === currentUser?.id && updateFilters.every((f) => f(r)))
-            if (idx === -1) return { data: null, error: { code: 'PGRST116', message: 'Not found' } }
-            const current = problems[idx] as UserProblemRow
-            const next = { ...current, ...patch }
-            if (
-              next.url !== null &&
-              problems.some((p) => p.user_id === currentUser?.id && p.id !== current.id && p.url === next.url)
-            ) {
-              return {
-                data: null,
-                error: { code: '23505', message: 'duplicate key value violates unique constraint "user_problems_url_uniq"' },
-              }
-            }
-            problems[idx] = next
-            return { data: { ...next }, error: null }
-          },
-        }
-        return updateChain
-      },
-      delete: () => {
-        const delFilters: Array<(r: UserProblemRow) => boolean> = []
-        const delChain = {
-          eq: (col: string, val: unknown) => {
-            delFilters.push((r) => getValue(r as unknown as Record<string, unknown>, col) === val)
-            return delChain
-          },
-          select: async () => {
-            if (!currentUser) return { data: [], error: null }
-            const matched = problems.filter((r) => r.user_id === currentUser?.id && delFilters.every((f) => f(r)))
-            const matchedIds = new Set(matched.map((m) => m.id))
-            problems = problems.filter((r) => !matchedIds.has(r.id))
-            reviews = reviews.filter((rev) => !matchedIds.has(rev.user_problem_id))
-            return { data: matched.map((m) => ({ id: m.id })), error: null }
-          },
-        }
-        return delChain
-      },
-      then: (resolve: (result: { data: UserProblemRow[]; error: null }) => unknown) => {
-        return Promise.resolve({ data: applySort(applyFilters()).map((r) => ({ ...r })), error: null }).then(resolve)
-      },
-    }
-    return query
-  }
-
-  function buildReviewsQuery() {
-    const filters: Array<(r: ReviewLogRow) => boolean> = []
-    const orders: Array<{ col: string; ascending: boolean }> = []
-
-    const query = {
-      select: () => query,
-      gte: (col: string, val: string) => {
-        const sinceMs = Date.parse(val)
-        filters.push((r) => Date.parse(String(getValue(r as unknown as Record<string, unknown>, col))) >= sinceMs)
-        return query
-      },
-      order: (col: string, opts?: { ascending?: boolean }) => {
-        orders.push({ col, ascending: opts?.ascending ?? true })
-        return query
-      },
-      insert: async (row: Omit<ReviewLogRow, 'id'>) => {
-        if (!currentUser || row.user_id !== currentUser.id) {
-          return { error: { code: '42501', message: 'row-level security' } }
-        }
-        const created: ReviewLogRow = { ...row, id: nextId() }
-        reviews.push(created)
-        return { error: null }
-      },
-      then: (resolve: (result: { data: ReviewLogRow[]; error: null }) => unknown) => {
-        const rows = reviews
-          .filter((r) => (!currentUser ? false : r.user_id === currentUser.id && filters.every((f) => f(r))))
-          .sort((a, b) => {
-            for (const { col, ascending } of orders) {
-              const av = String(getValue(a as unknown as Record<string, unknown>, col) ?? '')
-              const bv = String(getValue(b as unknown as Record<string, unknown>, col) ?? '')
-              const cmp = av.localeCompare(bv)
-              if (cmp !== 0) return ascending ? cmp : -cmp
-            }
-            return 0
-          })
-          .map((r) => ({ ...r }))
-        return Promise.resolve({ data: rows, error: null }).then(resolve)
-      },
-    }
-    return query
-  }
-
-  return {
-    auth: {
-      getSession: async () => ({
-        data: { session: currentUser ? { user: { id: currentUser.id, email: currentUser.email } } : null },
-        error: null,
-      }),
-      signUp: async ({ email, password }: { email: string; password: string }) => {
-        const key = email.trim().toLowerCase()
-        if (users.has(key)) {
-          return { data: { user: null, session: null }, error: { code: 'user_already_exists', message: 'User already registered' } }
-        }
-        const user = { id: nextId(), email: key, password }
-        users.set(key, user)
-        if (options.requireConfirm) {
-          return { data: { user: { id: user.id, email: user.email, identities: [{ id: '1' }] }, session: null }, error: null }
-        }
-        currentUser = { id: user.id, email: user.email }
-        return {
-          data: {
-            user: { id: user.id, email: user.email, identities: [{ id: '1' }] },
-            session: { user: { id: user.id, email: user.email } },
-          },
-          error: null,
-        }
-      },
-      signInWithPassword: async ({ email, password }: { email: string; password: string }) => {
-        const key = email.trim().toLowerCase()
-        const user = users.get(key)
-        if (!user || user.password !== password) {
-          return { data: { user: null, session: null }, error: { code: 'invalid_credentials', message: 'Invalid login credentials' } }
-        }
-        currentUser = { id: user.id, email: user.email }
-        return { data: { user: { id: user.id, email: user.email }, session: { user: { id: user.id, email: user.email } } }, error: null }
-      },
-      signOut: async () => {
-        currentUser = null
-        return { error: null }
-      },
-    },
-    from: (table: string) => {
-      if (table === 'user_problems') return buildProblemsQuery()
-      if (table === 'review_logs') return buildReviewsQuery()
-      throw new Error(`Unexpected table: ${table}`)
-    },
-  } as unknown as SupabaseClient
-}
 
 const sampleInput: NewProblem = {
   title: '  Two Sum ',
@@ -251,7 +37,7 @@ describe.each<{ name: string; create: () => Repository }>([
   },
   {
     name: 'SupabaseRepository',
-    create: () => new SupabaseRepository(createFakeSupabaseClient(), { today: () => TODAY, now: () => NOW }),
+    create: () => new SupabaseRepository(createFakeSupabaseClient().client, { today: () => TODAY, now: () => NOW }),
   },
 ])('Repository shared behaviour: $name', ({ create }) => {
   let repo: Repository
@@ -331,7 +117,7 @@ describe.each<{ name: string; create: () => Repository }>([
 
 describe('SupabaseRepository specifics and module boundary', () => {
   it('wires createRepository("supabase") through getSupabaseClient at the module boundary', async () => {
-    const fakeClient = createFakeSupabaseClient()
+    const { client: fakeClient } = createFakeSupabaseClient()
     mockGetSupabaseClient.mockReturnValue(fakeClient)
     const { createRepository } = await import('./index')
     const repo = createRepository('supabase')
@@ -355,6 +141,7 @@ describe('SupabaseRepository specifics and module boundary', () => {
       { title: 'Two Sum', platform: 'leetcode', topic: 'arrays', difficulty: 'easy', url: 'https://leetcode.com/problems/two-sum/' },
       schedule,
       '2026-03-10',
+      'smooth',
     )
     expect(row).toEqual({
       user_id: 'user-1',
@@ -372,6 +159,7 @@ describe('SupabaseRepository specifics and module boundary', () => {
       ease: 2.6,
       due_on: '2026-03-14',
       last_rating: null,
+      initial_confidence: 'smooth',
     })
 
     const problem = toProblem({ ...row, id: 'p-1', ease: '2.60' })
@@ -391,11 +179,12 @@ describe('SupabaseRepository specifics and module boundary', () => {
       ease: 2.6,
       dueOn: '2026-03-14',
       lastRating: undefined,
+      initialConfidence: 'smooth',
     })
   })
 
   it('handles email confirmation signup (user returned with null session) and duplicate obfuscation', async () => {
-    const client = createFakeSupabaseClient({ initialUser: null, requireConfirm: true })
+    const { client } = createFakeSupabaseClient({ initialUser: null, requireConfirm: true })
     const repo = new SupabaseRepository(client)
     await repo.signUp('new@example.com', 'password123')
     expect(await repo.getSession()).toBeNull()
@@ -411,7 +200,7 @@ describe('SupabaseRepository specifics and module boundary', () => {
   })
 
   it('rejects duplicate URLs via Postgres 23505', async () => {
-    const repo = new SupabaseRepository(createFakeSupabaseClient(), { today: () => TODAY, now: () => NOW })
+    const repo = new SupabaseRepository(createFakeSupabaseClient().client, { today: () => TODAY, now: () => NOW })
     await repo.addProblem(sampleInput, 'okay')
     await expect(repo.addProblem({ ...sampleInput, title: 'Copy' }, 'okay')).rejects.toMatchObject({ code: 'duplicate' })
   })
@@ -470,6 +259,30 @@ describe('mapSupabaseError', () => {
       input: { code: 'PGRST116', message: 'JSON object requested, multiple (or no) rows returned' },
       expectedCode: 'not-found',
       match: /no longer exists/i,
+    },
+    {
+      name: 'review history on a missing problem',
+      input: { code: 'P0002', message: 'Problem not found' },
+      expectedCode: 'not-found',
+      match: /no longer exists/i,
+    },
+    {
+      name: 'review history that changed in between',
+      input: { code: '55000', message: 'Review history changed' },
+      expectedCode: 'not-found',
+      match: /changed somewhere else/i,
+    },
+    {
+      name: 'missing database function (migration not run)',
+      input: { code: 'PGRST202', message: 'Could not find the function public.save_review_history in the schema cache' },
+      expectedCode: 'validation',
+      match: /supabase\/migrations/i,
+    },
+    {
+      name: 'missing column (migration not run)',
+      input: { code: 'PGRST204', message: "Could not find the 'initial_confidence' column of 'user_problems' in the schema cache" },
+      expectedCode: 'validation',
+      match: /supabase\/migrations/i,
     },
   ]
 

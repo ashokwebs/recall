@@ -21,6 +21,7 @@ Run these checks against your own Supabase project after running `supabase/schem
 
 - [ ] **Add a problem:** Add a problem (e.g. "Two Sum", confidence **Struggled**) and verify it appears in `/problems` (and on `/today` if `solvedOn` makes it due, or check its next review date).
 - [ ] **Rate a problem:** Add a problem or review a due problem on `/today` (e.g. **Good** or **Easy**); confirm it leaves `/today` and a corresponding row appears in `public.review_logs` in Supabase Table Editor.
+- [ ] **Edit review history:** On `/problems`, open **Review history** from a reviewed problem's menu, change a rating, then delete a review. Confirm the next review date changes, and that the `review_logs` rows and the `user_problems` schedule still match after a refresh.
 - [ ] **Refresh persistence:** Hard-refresh the browser on `/problems` and `/dashboard`; confirm the added problem, updated schedule, and review stats persist from Postgres.
 - [ ] **Sign out & second account isolation:** Click **Sign out** in `/settings`, confirm redirect to `/login`, then sign up / sign in with a second account (account B). Confirm account A's problems and reviews are NOT visible anywhere (Today, Problems, Dashboard).
 - [ ] **Delete a problem:** On account A (or B), add a problem, delete it from `/problems`, refresh the page, and confirm it stays deleted (along with its `review_logs` rows).
