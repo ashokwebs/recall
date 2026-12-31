@@ -120,4 +120,65 @@ describe('ProblemDialog topic picker', () => {
     await user.click(within(dialog).getByRole('combobox', { name: 'Topic' }))
     expect(within(dialog).queryByRole('listbox', { name: 'Topic suggestions' })).not.toBeInTheDocument()
   })
+
+  it('keeps suggestions open and focused when pressing mousedown on the listbox scrollbar', async () => {
+    const user = userEvent.setup()
+    render(<ProblemDialog mode="add" topics={['arrays', 'dp', 'graphs']} onSubmit={vi.fn()} onClose={vi.fn()} />)
+    const dialog = screen.getByRole('dialog', { name: 'Add problem' })
+    const topicInput = within(dialog).getByRole('combobox', { name: 'Topic' })
+
+    await user.click(topicInput)
+    const listbox = within(dialog).getByRole('listbox', { name: 'Topic suggestions' })
+    const notPrevented = fireEvent.mouseDown(listbox)
+
+    expect(notPrevented).toBe(false)
+    expect(listbox).toBeInTheDocument()
+    expect(topicInput).toHaveFocus()
+  })
+
+  it('portals suggestions inside the dialog and flips upward when space below is tight', async () => {
+    const user = userEvent.setup()
+    const originalInnerHeight = window.innerHeight
+    const originalInnerWidth = window.innerWidth
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 500 })
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 })
+
+    try {
+      render(<ProblemDialog mode="add" topics={['arrays', 'dp', 'dynamic programming', 'graphs', 'trees']} onSubmit={vi.fn()} onClose={vi.fn()} />)
+      const dialog = screen.getByRole('dialog', { name: 'Add problem' })
+      const topicInput = within(dialog).getByRole('combobox', { name: 'Topic' })
+
+      let currentTop = 410
+      vi.spyOn(topicInput, 'getBoundingClientRect').mockImplementation(
+        () =>
+          ({
+            top: currentTop,
+            bottom: currentTop + 44,
+            left: 24,
+            right: 366,
+            width: 342,
+            height: 44,
+            x: 24,
+            y: currentTop,
+            toJSON: () => ({}),
+          }) as DOMRect,
+      )
+
+      await user.click(topicInput)
+      const listbox = within(dialog).getByRole('listbox', { name: 'Topic suggestions' })
+      expect(listbox.parentElement).toBe(dialog)
+      expect(listbox).toHaveAttribute('data-placement', 'top')
+      expect(listbox.style.bottom).toBe('94px')
+      expect(listbox.style.position).toBe('fixed')
+
+      // Scrolling the dialog repositions the list below when space opens up.
+      currentTop = 120
+      fireEvent.scroll(dialog.querySelector('form')?.parentElement ?? window)
+      expect(listbox).toHaveAttribute('data-placement', 'bottom')
+      expect(listbox.style.top).toBe('168px')
+    } finally {
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalInnerHeight })
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: originalInnerWidth })
+    }
+  })
 })
