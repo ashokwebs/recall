@@ -69,4 +69,18 @@ describe('Today', () => {
     await waitFor(() => expect(screen.getByText('All caught up. Next review tomorrow.').closest('section')).toHaveFocus())
     expect(screen.getByText('Added Climbing Stairs. First review tomorrow.')).toBeInTheDocument()
   })
+
+  it('suggests topics from logged problems when opening Add problem', async () => {
+    const user = userEvent.setup()
+    renderToday()
+    await screen.findByText(/7 due today/)
+    await user.click(screen.getByRole('button', { name: 'Add problem' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add problem' })
+    const topicInput = within(dialog).getByRole('combobox', { name: 'Topic' })
+    await user.click(topicInput)
+    await user.type(topicInput, 'dyn')
+    const option = within(dialog).getByRole('option', { name: 'dynamic programming' })
+    await user.click(option)
+    expect(topicInput).toHaveValue('dynamic programming')
+  })
 })

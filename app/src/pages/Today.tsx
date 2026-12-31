@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'framer-motion'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { PageHeader } from '../components/layout/PageHeader'
 import { ProblemDialog } from '../components/problems/ProblemDialog'
 import { ReviewCard } from '../components/problems/ReviewCard'
@@ -57,6 +57,7 @@ export default function Today() {
   const focusTarget = useRef<string | null>(null)
 
   const due = problems?.filter((problem) => problem.dueOn <= today) ?? []
+  const topics = useMemo(() => [...new Set((problems ?? []).map((p) => p.topic))].sort(), [problems])
   const overdueCount = due.filter((problem) => problem.dueOn < today).length
   const upcoming = problems?.filter((problem) => problem.dueOn > today) ?? []
   const nextDueIn = upcoming[0] ? daysBetween(today, upcoming[0].dueOn) : null
@@ -237,6 +238,7 @@ export default function Today() {
       {adding && (
         <ProblemDialog
           mode="add"
+          topics={topics}
           onClose={() => setAdding(false)}
           onSubmit={async (input, confidence) => {
             const created = await add(input, confidence)

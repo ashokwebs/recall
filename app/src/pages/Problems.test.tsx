@@ -197,6 +197,20 @@ describe('Problems', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     expect(button).toHaveFocus()
   })
+
+  it('suggests topics from logged problems when opening Add problem', async () => {
+    const user = userEvent.setup()
+    renderProblems()
+    await screen.findByText('40 problems logged')
+    await user.click(screen.getByRole('button', { name: 'Add problem' }))
+    const dialog = screen.getByRole('dialog', { name: 'Add problem' })
+    const topicInput = within(dialog).getByRole('combobox', { name: 'Topic' })
+    await user.click(topicInput)
+    await user.type(topicInput, 'dyn')
+    const option = within(dialog).getByRole('option', { name: 'dynamic programming' })
+    await user.click(option)
+    expect(topicInput).toHaveValue('dynamic programming')
+  })
 })
 
 describe('Problems on a wide screen', () => {
